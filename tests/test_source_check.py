@@ -88,8 +88,47 @@ def test_declare_refuses_globs_and_missing_files_and_keeps_existing_output(repo,
     for path in ("*.md", "sub/", "absent.md"):
         assert main(["declare", "--repo", f"r={repo}", path]) == 2
     out = _declare(repo, tmp_path, "a.md")
-    with pytest.raises(FileExistsError):
-        main(["declare", "--repo", f"r={repo}", "--out", str(out), "a.md"])
+    before = out.read_bytes()
+    assert main(["declare", "--repo", f"r={repo}", "--out", str(out), "a.md"]) == 2
+    assert out.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "**Status:** DRAFT (two\nlines) THEN REJECTED",
+        "**Status:** DRAFT (two\nlines)\nWithdrawn",
+        "**Status:** RETIRED\n\n## History\n\n**Status:** DRAFT (two\nlines)",
+    ],
+)
+def test_quote_must_be_the_whole_header_status(repo, tmp_path, header):
+    manifest = _declare(repo, tmp_path, "a.md")
+    (repo / "a.md").write_text(DOC.replace("**Status:** DRAFT (two\nlines)", header))
+    assert main(["check", str(manifest), "--repo", f"r={repo}"]) == 1
+
+
+def test_unusable_manifest_is_exit_2_without_a_traceback(tmp_path, capsys):
+    bad = tmp_path / "bad.yaml"
+    for content in (b"a: [", b"\xff\xfe\xfa", b"[]"):
+        bad.write_bytes(content)
+        assert main(["check", str(bad)]) == 2
+    assert main(["check", str(tmp_path / "absent.yaml")]) == 2
+    assert "absent.yaml" in capsys.readouterr().err
+
+
+def test_revision_of_a_subdirectory(repo, tmp_path):
+    sub = repo / "sub"
+    sub.mkdir()
+    (sub / "s.md").write_text(DOC)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    manifest = _declare(sub, tmp_path, "s.md")
+    source = ["--repo", f"r={sub}", "--rev", "r=HEAD"]
+    assert main(["check", str(manifest), *source]) == 0
+    (sub / "s.md").unlink()
+    assert main(["check", str(manifest), *source]) == 0
 
 
 def test_header_status_takes_the_whole_paragraph_above_the_first_section():

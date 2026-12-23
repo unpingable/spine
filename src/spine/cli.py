@@ -197,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
         # Fail closed and loud: a refusal is the point, not an error to swallow.
         print(f"spine refused: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        print(f"spine: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

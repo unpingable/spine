@@ -104,7 +104,7 @@ spine check output/campaigns.yaml --repo spine=.
 ```
 
 `check` exits 0 only when every entry was read and confirmed, 1 when any file is
-missing, any quote is gone, or no `--repo` was given for an entry, and 2 for unusable
+missing, any quote is not exactly the document's header status, or no `--repo` was given for an entry, and 2 for unusable
 input. It does not judge `reported_status`, and a document whose status line is out
 of date still passes. `declare` takes file names, not patterns; the shell expands the
 pattern above.

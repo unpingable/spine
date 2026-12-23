@@ -4,7 +4,7 @@
 ``build`` and ``edition create`` work from the manifest alone: they never open a
 declared document. This module does. For each entry it reads one declared file
 and reports whether the file is there and whether the declared ``status_quote``
-still occurs in it. It discovers nothing, corrects nothing, and does not say
+is still the whole status paragraph in its header. It discovers nothing, corrects nothing, and does not say
 what a changed status means.
 """
 
@@ -20,9 +20,9 @@ from pathlib import Path
 from .manifest import Manifest, _check_no_crawl
 from .refusal import SpineRefusal
 
-QUOTE_FOUND = "quote-found"          # file read; declared quote occurs in it
+QUOTE_FOUND = "quote-found"          # file read; its header status is the declared quote
 FILE_FOUND = "file-found"            # file read; the entry declares no quote
-QUOTE_NOT_FOUND = "quote-not-found"  # file read; declared quote is not in it
+QUOTE_NOT_FOUND = "quote-not-found"  # file read; its header status is something else
 FILE_MISSING = "file-missing"
 NOT_CHECKED = "not-checked"          # no source tree was supplied for this repo
 
@@ -54,7 +54,9 @@ class SourceTree:
     def read(self, path: str) -> str | None:
         """Text of one declared file, or None when it is not in this tree."""
         if self.rev is not None:
-            blob = self._git("cat-file", "blob", f"{self.rev}:{path}")
+            # Tree paths start at the top of the repository; root may be below it.
+            prefix = _decode(self._git("rev-parse", "--show-prefix").stdout).removesuffix("\n")
+            blob = self._git("cat-file", "blob", f"{self.rev}:{prefix}{path}")
             return _decode(blob.stdout) if blob.returncode == 0 else None
         full = (self.root / path).resolve()
         if not full.is_relative_to(self.root.resolve()) or not full.is_file():
@@ -93,6 +95,10 @@ def header_status(text: str) -> str | None:
     return None
 
 
+def _lines(paragraph: str) -> list[str]:
+    return [line.rstrip() for line in paragraph.strip().splitlines()]
+
+
 def check_manifest(manifest: Manifest, trees: Mapping[str, SourceTree]) -> list[CheckResult]:
     """Read every declared file for which a source tree was supplied."""
     for tree in trees.values():
@@ -107,11 +113,10 @@ def check_manifest(manifest: Manifest, trees: Mapping[str, SourceTree]) -> list[
             outcome = FILE_MISSING
         elif art.status_quote is None:
             outcome = FILE_FOUND
-        elif art.status_quote in text:
-            outcome = QUOTE_FOUND
         else:
-            outcome = QUOTE_NOT_FOUND
             found = header_status(text)
+            same = found is not None and _lines(found) == _lines(art.status_quote)
+            outcome = QUOTE_FOUND if same else QUOTE_NOT_FOUND
         results.append(CheckResult(art.canonical_location, outcome, art.status_quote, found))
     return results
 
