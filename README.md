@@ -88,6 +88,27 @@ What you see in the `render` output is the whole point: the "Spine asserts" colu
 (`the sign says **candidate**`), never asserted by Spine. Unwitnessed material is flagged:
 `**NONE — unwitnessed**`. There is no `status`, `endorsed`, `verdict`, or `authority` column.
 
+### Check a manifest against the documents
+
+`build` and `edition create` work from the manifest alone and never open the
+declared documents, so "located" there means "declared". Two further commands read
+the files. `declare` drafts a manifest for files you name, copying each header
+`Status:` paragraph verbatim and leaving `reported_status: unknown` for you to edit.
+`check` later reports whether each file still exists and still contains its quote.
+
+```bash
+spine declare --repo spine=. --out output/campaigns.yaml docs/campaigns/*/CAMPAIGN.md
+spine check output/campaigns.yaml --repo spine=.
+# add --rev spine=<commit> to either command to read a git revision
+# instead of the working tree
+```
+
+`check` exits 0 only when every entry was read and confirmed, 1 when any file is
+missing, any quote is gone, or no `--repo` was given for an entry, and 2 for unusable
+input. It does not judge `reported_status`, and a document whose status line is out
+of date still passes. `declare` takes file names, not patterns; the shell expands the
+pattern above.
+
 ## Stack
 
 The build system is not TBD — it was chosen with Slice 1 and is in place:
@@ -96,8 +117,8 @@ The build system is not TBD — it was chosen with Slice 1 and is in place:
 - **Runtime deps:** `pydantic>=2`, `pyyaml>=6`. No other runtime deps — stdlib `hashlib`
   for content addressing.
 - **Dev deps:** `pytest>=8`, `ruff` (line-length 100).
-- **Entry point:** `spine = spine.cli:main` (four commands: `build`, `render`,
-  `edition create`, `edition compare`).
+- **Entry point:** `spine = spine.cli:main` (six commands: `declare`,
+  `check`, `build`, `render`, `edition create`, `edition compare`).
 
 Run the suite:
 
@@ -121,7 +142,7 @@ The design note for the public-MVP campaign (Packets S-A through S-D) lives at
 
 `pyproject.toml` declares `name = "spine"`, but [`NAMING.md`](NAMING.md) forbids a bare
 `spine` distribution name until `governor.spine` renames. The import package name stays
-`spine` (every test file uses `from spine import …`; renaming it breaks all 141 tests).
+`spine` (every test file uses `from spine import …`; renaming it breaks every test).
 Until Packet S-D resolves this, use this repository as a dev checkout:
 
 ```bash
